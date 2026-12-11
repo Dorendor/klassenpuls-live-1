@@ -1,0 +1,2187 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KlassenPuls Live – Blödsinns-Ampel & 5-Stufen-Bewertung</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    #qrcode img, #qrcode canvas { margin: 0 auto; border-radius: 0.5rem; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-500 flex items-center justify-center font-extrabold text-lg tracking-tight">KP</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg leading-tight">KlassenPuls Live</h1>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Lokaler Modus
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">QR-Check-in · Klassen-Whitelist · Blödsinns-Ampel · 5-Stufen-Bewertung</p>
+        </div>
+      </div>
+
+      <!-- View Switcher -->
+      <nav class="flex flex-wrap bg-slate-800 p-1 rounded-xl gap-1" aria-label="Ansicht wechseln">
+        <button onclick="switchView('teacher')" id="tab-teacher" class="view-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-indigo-600 text-white">
+          Lehrer-Ansicht
+        </button>
+        <button onclick="switchView('beamer')" id="tab-beamer" class="view-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-300 hover:text-white">
+          Beamer-Feedback
+        </button>
+        <button onclick="switchView('whitelist')" id="tab-whitelist" class="view-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-300 hover:text-white flex items-center gap-1.5">
+          Klassenliste &amp; Ampel
+          <span id="kick-badge" class="hidden px-1.5 py-0.2 bg-rose-500 text-white text-[10px] font-bold rounded-full">0</span>
+        </button>
+        <button onclick="switchView('student')" id="tab-student" class="view-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-slate-300 hover:text-white">
+          Schüler-Eingabe
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ==================== 1. LEHRER-ANSICHT ==================== -->
+    <section id="view-teacher" class="view-section fade-in space-y-6">
+      
+      <!-- AUFGABEN-SET & DATEI-IMPORT BAR -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Aufgaben-Steuerung &amp; Datei-Import</span>
+            <h2 class="text-lg font-bold text-slate-900 mt-0.5">Vorgefertigte Aufgaben &amp; Musterlösungen laden</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="downloadTemplateCSV()" class="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition flex items-center gap-1.5">
+              <span>↓</span> CSV-Vorlage
+            </button>
+            <label class="px-3.5 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+              <span>↑</span> Aufgaben-Datei (.csv / .json)
+              <input type="file" id="task-file-input" accept=".csv,.json,.txt" class="hidden" onchange="handleFileUpload(event)" />
+            </label>
+            <button onclick="exportTaskSetJSON()" class="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition">
+              Set sichern (.json)
+            </button>
+          </div>
+        </div>
+
+        <!-- Aufgaben-Umschalter -->
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-1 min-w-[260px]">
+            <button onclick="prevTask()" id="btn-prev-task" class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40" title="Vorherige Aufgabe">←</button>
+            <select id="task-selector" onchange="selectTaskByIndex(this.value)" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+            <button onclick="nextTask()" id="btn-next-task" class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40" title="Nächste Aufgabe">→</button>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span id="task-counter-badge" class="px-2.5 py-1 rounded-lg bg-slate-100 font-semibold text-slate-700">Aufgabe 1 von 1</span>
+            <button onclick="openNewTaskModal()" class="px-3 py-1.5 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 font-semibold transition">
+              + Neue Aufgabe
+            </button>
+          </div>
+        </div>
+
+        <div id="import-feedback" class="hidden mt-3 p-3 rounded-xl text-xs font-medium"></div>
+      </div>
+
+      <!-- Top Control & QR Bar -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Aktive Aufgabe & Steuerung -->
+        <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Aktive Aufgabe
+                </span>
+                <span id="teacher-task-type-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Offene Frage</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none bg-slate-100 px-3 py-1.5 rounded-lg">
+                  <input type="checkbox" id="toggle-selftest" checked onchange="updateSettings()" class="rounded text-indigo-600 focus:ring-indigo-500">
+                  Selbsttest-Feedback aktiv
+                </label>
+                <button onclick="toggleEditQuestion()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 px-2.5 py-1.5 rounded-lg hover:bg-indigo-50">
+                  Bearbeiten
+                </button>
+              </div>
+            </div>
+
+            <!-- Display Mode -->
+            <div id="question-display">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1" id="display-task-title">Aufgabe</div>
+              <h2 id="display-question-title" class="text-lg sm:text-xl font-bold text-slate-900 mb-2"></h2>
+              <div id="display-mc-options" class="hidden mb-3 flex flex-wrap gap-1.5"></div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-700 space-y-1.5">
+                <div><span class="font-semibold text-slate-900">Musterlösung:</span> <span id="display-sample-solution"></span></div>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span class="text-xs font-semibold text-slate-500">Schlüsselbegriffe:</span>
+                  <div id="display-keywords" class="flex flex-wrap gap-1"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Edit Mode -->
+            <div id="question-edit" class="hidden space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Kurztitel</label>
+                  <input type="text" id="input-task-title" class="w-full rounded-xl border border-slate-300 p-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Aufgabentyp</label>
+                  <select id="input-task-type" onchange="toggleEditOptionsField()" class="w-full rounded-xl border border-slate-300 p-2 text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <option value="open">Offene Textantwort</option>
+                    <option value="mc">Auswahlfrage (Multiple Choice)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Frage / Aufgabenstellung</label>
+                <textarea id="input-question" rows="2" class="w-full rounded-xl border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+              </div>
+              <div id="edit-mc-options-wrapper" class="hidden">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Antwortoptionen (durch | getrennt)</label>
+                <input type="text" id="input-mc-options" placeholder="Option A | Option B | Option C" class="w-full rounded-xl border border-slate-300 p-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Musterlösung</label>
+                  <textarea id="input-solution" rows="2" class="w-full rounded-xl border border-slate-300 p-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Schlüsselbegriffe (kommagetrennt)</label>
+                  <textarea id="input-keywords" rows="2" placeholder="Osmose, hypotonisch, Turgor" class="w-full rounded-xl border border-slate-300 p-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                </div>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button onclick="toggleEditQuestion()" class="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Abbrechen</button>
+                <button onclick="saveQuestion()" class="px-4 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Speichern &amp; an Klasse senden</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <span>Eingegangen: <strong id="stat-count" class="text-slate-900">0</strong></span>
+              <span>·</span>
+              <span class="inline-flex items-center gap-1">Ampel: <strong id="stat-traffic-summary" class="text-slate-900">0 grün / 0 gelb / 0 rot</strong></span>
+              <span>·</span>
+              <span>Whitelist: <strong id="stat-whitelist-count" class="text-indigo-700">0</strong></span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="simulateStudentResponse()" class="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">
+                + Demo-Antwort
+              </button>
+              <button onclick="clearResponsesForCurrentTask()" class="px-3 py-1.5 text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg transition">
+                Antworten leeren
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR-Code & Raum-Beitritt (inkl. konfigurierbarer Basis-URL für EXE / APK) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col items-center justify-between text-center">
+          <div class="w-full flex items-center justify-between text-xs text-slate-500 mb-2">
+            <span>Raum-Code</span>
+            <div class="flex items-center gap-1.5">
+              <span id="room-code-display" class="font-mono font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md text-sm">BIO-8A</span>
+              <button onclick="generateNewRoomCode()" class="text-[11px] text-slate-400 hover:text-indigo-600 underline" title="Neuen Raum-Code erzeugen">Neu</button>
+            </div>
+          </div>
+          
+          <div id="qrcode" class="p-2.5 bg-white border border-slate-200 rounded-xl shadow-inner my-1"></div>
+          
+          <div class="w-full mt-2 space-y-2 text-left">
+            <div>
+              <label for="qr-base-url-input" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                QR-Basis-URL (für .exe / .apk / Hosting)
+              </label>
+              <input
+                type="url"
+                id="qr-base-url-input"
+                onchange="updateQrBaseUrl(this.value)"
+                placeholder="https://deine-domain.de/klassenpuls/"
+                class="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-mono text-slate-700 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+            <p class="text-[11px] text-slate-500 leading-snug text-center">
+              Nur freigeschaltete Vornamen (<code class="bg-slate-100 px-1 rounded">Vorname Xy.</code>) zugelassen.
+            </p>
+            <div class="flex gap-1.5">
+              <button onclick="copyJoinLink()" id="btn-copy-link" class="flex-1 py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition">
+                Link kopieren
+              </button>
+              <button onclick="switchView('student')" class="py-1.5 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg transition">
+                Schüler-Test →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bewertungsstufen-Übersicht (5 Stufen) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Automatische 5-Stufen-Bewertung (klickbar zum Filtern)</h3>
+            <p class="text-xs text-slate-500">Stuft Antworten nach Inhalt, Fachbegriffen und sprachlicher Sinnhaftigkeit ein – jederzeit manuell korrigierbar.</p>
+          </div>
+          <button onclick="filterByGrade('all')" id="btn-reset-grade-filter" class="hidden text-xs font-semibold text-indigo-600 hover:underline">Filter zurücksetzen</button>
+        </div>
+        <div id="grade-summary-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+      </div>
+
+      <!-- Filter & Export Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-semibold text-slate-700">Namentliche Ergebnisse:</span>
+          <div id="teacher-cluster-filters" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportCSV()" class="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg shadow-sm transition">
+            CSV-Export (inkl. Ampel &amp; Bewertung)
+          </button>
+        </div>
+      </div>
+
+      <!-- Namentliche Schüler-Tabelle -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                <th class="py-3.5 px-4">Schüler/in &amp; Ampel</th>
+                <th class="py-3.5 px-4">Antwort / Lösung</th>
+                <th class="py-3.5 px-4">Automatische Bewertung (5 Stufen)</th>
+                <th class="py-3.5 px-4">Cluster</th>
+                <th class="py-3.5 px-4 text-right">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="teacher-table-body" class="divide-y divide-slate-100 text-sm">
+              <!-- Dynamisch befüllt -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. BEAMER-FEEDBACK (KLASSENANSICHT) ==================== -->
+    <section id="view-beamer" class="view-section hidden fade-in space-y-6">
+      <div class="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5 mb-6">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Klassen-Auswertung (Anonymisiert)</span>
+              <span id="beamer-task-badge" class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Aufgabe 1</span>
+            </div>
+            <h2 id="beamer-question-title" class="text-xl sm:text-2xl font-bold text-white"></h2>
+          </div>
+          <div class="flex items-center gap-4">
+            <div class="text-right">
+              <div id="beamer-total-count" class="text-3xl font-extrabold text-indigo-400">0</div>
+              <div class="text-xs text-slate-400">Antworten</div>
+            </div>
+            <button onclick="toggleBeamerSolution()" id="btn-beamer-solution" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold transition">
+              Musterlösung einblenden
+            </button>
+          </div>
+        </div>
+
+        <!-- Einblendbare Musterlösung -->
+        <div id="beamer-solution-box" class="hidden mb-6 bg-emerald-950/60 border border-emerald-500/40 rounded-xl p-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1">Musterlösung</div>
+          <p id="beamer-solution-text" class="text-base text-emerald-100 font-medium"></p>
+        </div>
+
+        <!-- 5-Stufen-Verteilung für die Klasse -->
+        <div class="mb-6 bg-slate-800/70 border border-slate-700 rounded-xl p-4">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Verständnis-Spiegel der Klasse (5 Stufen)</div>
+          <div id="beamer-grade-bars" class="grid grid-cols-1 sm:grid-cols-5 gap-3"></div>
+        </div>
+
+        <!-- Cluster-Karten (Ohne Namen!) -->
+        <div id="beamer-clusters-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- Dynamisch befüllt -->
+        </div>
+
+        <!-- Statistische Zusammenfassung & Häufige Begriffe -->
+        <div class="mt-6 pt-6 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-300 mb-3">Häufig verwendete Fach- &amp; Schlüsselbegriffe</h3>
+            <div id="beamer-keywords" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div class="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60">
+            <h3 class="text-sm font-semibold text-indigo-300 mb-1">Didaktischer Gesprächsimpuls</h3>
+            <p id="beamer-insight-text" class="text-sm text-slate-300 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. KLASSENLISTE, AMPEL & KICK-PROTOKOLL ==================== -->
+    <section id="view-whitelist" class="view-section hidden fade-in space-y-6">
+      
+      <!-- Ampel-Legende & Übersicht -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3.5">
+          <span class="w-5 h-5 rounded-full bg-emerald-500 shadow-sm shrink-0"></span>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-800">Grün · 0× Blödsinn</div>
+            <div class="text-sm font-semibold text-emerald-950"><span id="ampel-count-green">0</span> Schüler/innen unauffällig</div>
+          </div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3.5">
+          <span class="w-5 h-5 rounded-full bg-amber-400 shadow-sm shrink-0"></span>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-800">Gelb · 1× Blödsinn</div>
+            <div class="text-sm font-semibold text-amber-950"><span id="ampel-count-yellow">0</span> Schüler/innen verwarnt</div>
+          </div>
+        </div>
+        <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3.5">
+          <span class="w-5 h-5 rounded-full bg-rose-600 shadow-sm shrink-0 animate-pulse"></span>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-rose-800">Rot · ≥ 2× Blödsinn</div>
+            <div class="text-sm font-semibold text-rose-950"><span id="ampel-count-red">0</span>× Arbeitsverweigerung</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Linke Spalte: Klassenliste pflegen (5 Spalten) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Zugangskontrolle</span>
+              <h2 class="text-lg font-bold text-slate-900">Erlaubte Klassenliste (Whitelist)</h2>
+              <p class="text-xs text-slate-500 mt-1">
+                Gib die Schülerliste ein (z. B. <code class="bg-slate-100 px-1 rounded">Vorname Nachname</code>). Bei doppelten Vornamen kürzt das System automatisch auf <code class="bg-slate-100 px-1 rounded">Vorname Xy.</code> ab.
+              </p>
+            </div>
+            <label class="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer shrink-0">
+              CSV laden
+              <input type="file" accept=".csv,.txt" class="hidden" onchange="handleRosterCSV(event)" />
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Namen einfügen (eine Person pro Zeile)</label>
+            <textarea id="whitelist-raw-input" rows="7" placeholder="Max Mustermann&#10;Max Schmidt&#10;Lukas Weber&#10;Leonie Braun&#10;Mia Becker&#10;Mia Schulz" class="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+              <input type="checkbox" id="toggle-strict-whitelist" checked onchange="saveWhitelistSettings()" class="rounded text-indigo-600">
+              Sofort-Kick bei ungültigem Namen aktiv
+            </label>
+            <button onclick="applyWhitelistFromTextarea()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+              Klassenliste übernehmen
+            </button>
+          </div>
+
+          <!-- Aktive normierte Whitelist + Ampelstatus pro Schüler -->
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Klassen-Ampel (<span id="whitelist-badge-count">0</span> Schüler)</span>
+              <button onclick="resetAllStrikes()" class="text-xs text-slate-500 hover:text-indigo-600 underline">Ampeln zurücksetzen</button>
+            </div>
+            <div id="whitelist-pills-container" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Rechte Spalte: Fehlenden-Radar & Kick-Audit-Log (7 Spalten) -->
+        <div class="lg:col-span-7 space-y-6">
+          
+          <!-- Fehlenden-Radar -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Anwesenheits- &amp; Fehlenden-Radar</h3>
+                <p class="text-xs text-slate-500">Zeigt sofort, wer aus der Klassenliste noch nicht eingeloggt ist.</p>
+              </div>
+              <span id="missing-count-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">0 offen</span>
+            </div>
+            <div id="missing-students-list" class="flex flex-wrap gap-1.5 mt-3"></div>
+          </div>
+
+          <!-- Sicherheits- & Kick-Protokoll -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Blödsinns- &amp; Kick-Protokoll (mit Geräte-Zuordnung)</h3>
+                <p class="text-xs text-slate-500">
+                  Jeder Blödsinns-Versuch (ungültiger Name oder Unsinnstext) zählt als +1 Punkt für die Ampel (Gelb = 1×, Rot = ≥ 2× Arbeitsverweigerung).
+                </p>
+              </div>
+              <button onclick="clearSecurityLogs()" class="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg">
+                Protokoll leeren
+              </button>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                    <th class="py-2.5 px-3">Uhrzeit</th>
+                    <th class="py-2.5 px-3">Geräte-ID</th>
+                    <th class="py-2.5 px-3">Eingabe / Vorfall</th>
+                    <th class="py-2.5 px-3">Verursacher &amp; Ampel</th>
+                  </tr>
+                </thead>
+                <tbody id="security-log-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. SCHÜLER-EINGABE & SELBSTTEST ==================== -->
+    <section id="view-student" class="view-section hidden fade-in max-w-lg mx-auto">
+      
+      <!-- SOFORT-KICK / ZUGANG VERWEIGERT SCREEN -->
+      <div id="student-kicked-screen" class="hidden bg-white rounded-2xl shadow-lg border-2 border-rose-500 p-6 sm:p-8 text-center space-y-4">
+        <div class="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-3xl font-extrabold">!</div>
+        <div class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-bold uppercase tracking-wider">
+          Sofort-Kick · Zugang verweigert
+        </div>
+        <h2 class="text-xl font-bold text-slate-900" id="kick-screen-title">Ungültiger Name eingegeben</h2>
+        <p class="text-sm text-slate-600 leading-relaxed" id="kick-screen-reason">
+          Der eingegebene Name steht nicht auf der Klassenliste. Bitte verwende ausschließlich deinen echten Vornamen (bei gleichen Vornamen in der Klasse mit den ersten zwei Buchstaben des Nachnamens, z. B. <strong>Max Mu.</strong>).
+        </p>
+        <div id="kick-ampel-warning" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+          Hinweis: Dieser Vorfall wurde unter Geräte-ID <strong id="kick-device-id" class="font-mono">#0000</strong> protokolliert (Blödsinns-Ampel: <strong id="kick-device-strikes">1</strong>×). Ab 2× gilt dies als Arbeitsverweigerung.
+        </div>
+        <button onclick="dismissKickScreen()" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm transition">
+          Erneut mit echtem Vornamen anmelden
+        </button>
+      </div>
+
+      <!-- REGULÄRE SCHÜLER-KARTE -->
+      <div id="student-main-card" class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+        <!-- Student Header -->
+        <div class="bg-indigo-600 text-white p-5">
+          <div class="flex items-center justify-between text-xs text-indigo-200 mb-1">
+            <div class="flex items-center gap-2">
+              <span>Raum: <strong id="student-room-label" class="text-white">BIO-8A</strong></span>
+              <span>·</span>
+              <span>Gerät: <strong id="student-device-label" class="font-mono text-indigo-100">#0000</strong></span>
+            </div>
+            <span id="student-selftest-badge" class="bg-indigo-500 text-white px-2 py-0.5 rounded font-medium">Selbsttest aktiv</span>
+          </div>
+          <h2 class="text-lg font-bold leading-snug" id="student-question-text"></h2>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-5">
+          <!-- Schritt 1: Name (Nicht anonymisiert, Whitelist-geprüft) -->
+          <div id="student-login-box">
+            <div class="flex items-center justify-between mb-1">
+              <label for="student-name" class="block text-xs font-semibold text-slate-700">
+                Dein Vorname (Pflichtangabe aus Klassenliste) <span class="text-rose-500">*</span>
+              </label>
+              <span id="student-name-saved-hint" class="hidden text-[11px] text-emerald-600 font-medium">✓ Verifiziert</span>
+            </div>
+            <input type="text" id="student-name" placeholder="z. B. Lukas oder Max Mu." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <p class="text-[11px] text-slate-500 mt-1">
+              Bei gleichen Vornamen in der Klasse: Vorname + 2 Anfangsbuchstaben des Nachnamens mit Punkt (z. B. <strong>Mia Be.</strong>).
+            </p>
+          </div>
+
+          <!-- Schritt 2: Antwort (Offen oder Multiple Choice) -->
+          <div id="student-open-wrapper">
+            <label for="student-answer" class="block text-xs font-semibold text-slate-700 mb-1">
+              Deine Antwort / Lösung <span class="text-rose-500">*</span>
+            </label>
+            <textarea id="student-answer" rows="4" placeholder="Formuliere deine Antwort oder deinen Lösungsweg..." class="w-full rounded-xl border border-slate-300 p-3.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+          </div>
+
+          <div id="student-mc-wrapper" class="hidden space-y-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Wähle deine Lösung <span class="text-rose-500">*</span>
+            </label>
+            <div id="student-mc-choices" class="space-y-2"></div>
+          </div>
+
+          <div id="student-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></div>
+
+          <button onclick="submitStudentAnswer()" id="btn-submit-student" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm transition text-sm">
+            Antwort absenden
+          </button>
+
+          <!-- Selbsttest-Feedback Box -->
+          <div id="student-feedback-box" class="hidden rounded-xl border p-4 space-y-3 fade-in">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 font-bold text-sm" id="feedback-status-title"></div>
+              <span id="feedback-grade-pill" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full"></span>
+            </div>
+            <p class="text-xs leading-relaxed" id="feedback-status-desc"></p>
+            
+            <div class="bg-white/80 rounded-lg p-3 border border-slate-200/80 text-xs space-y-1.5">
+              <div class="font-semibold text-slate-800">Vergleich mit Musterlösung:</div>
+              <p class="text-slate-700" id="feedback-sample-solution"></p>
+              <div id="feedback-keyword-badges" class="flex flex-wrap gap-1.5 pt-1"></div>
+            </div>
+
+            <button onclick="resetStudentForm()" class="w-full py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">
+              Antwort überarbeiten &amp; erneut senden
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: NEUE AUFGABE HINZUFÜGEN -->
+  <div id="new-task-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Neue Aufgabe zum Set hinzufügen</h3>
+        <button onclick="closeNewTaskModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Kurztitel</label>
+          <input type="text" id="new-task-title" placeholder="z. B. Plasmolyse" class="w-full rounded-xl border border-slate-300 p-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Typ</label>
+          <select id="new-task-type" onchange="toggleNewTaskOptions()" class="w-full rounded-xl border border-slate-300 p-2 text-sm bg-white">
+            <option value="open">Offene Textantwort</option>
+            <option value="mc">Auswahlfrage (MC)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Frage / Aufgabenstellung</label>
+        <textarea id="new-task-question" rows="2" class="w-full rounded-xl border border-slate-300 p-2 text-sm"></textarea>
+      </div>
+      <div id="new-task-options-wrap" class="hidden">
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Antwortoptionen (durch | getrennt)</label>
+        <input type="text" id="new-task-options" placeholder="Antwort A | Antwort B | Antwort C" class="w-full rounded-xl border border-slate-300 p-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Musterlösung</label>
+        <textarea id="new-task-solution" rows="2" class="w-full rounded-xl border border-slate-300 p-2 text-sm"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Schlüsselbegriffe (kommagetrennt)</label>
+        <input type="text" id="new-task-keywords" placeholder="Begriff 1, Begriff 2, Begriff 3" class="w-full rounded-xl border border-slate-300 p-2 text-sm" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeNewTaskModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Abbrechen</button>
+        <button onclick="createNewTask()" class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">Hinzufügen &amp; aktivieren</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT LOGIK (INKL. FIREBASE LIVE-SYNC, KLASSEN-WHITELIST, AMPEL & 5-STUFEN-BEWERTUNG) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== 5-STUFEN-BEWERTUNGSDEFINITION ====================
+    const GRADE_LEVELS = [
+      {
+        id: 'vollkommen',
+        short: '1 · Vollkommen',
+        label: 'Vollkommen',
+        desc: 'Fachlich korrekt, deckt Kernpunkte & Fachbegriffe ab.',
+        badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        barColor: 'bg-emerald-500',
+        cardBorder: 'border-emerald-200 bg-emerald-50/50'
+      },
+      {
+        id: 'aehnlich',
+        short: '2 · Ähnlich',
+        label: 'Ähnlich',
+        desc: 'Inhaltlich weitgehend passend, leicht abweichend.',
+        badgeClass: 'bg-teal-100 text-teal-800 border-teal-200',
+        barColor: 'bg-teal-500',
+        cardBorder: 'border-teal-200 bg-teal-50/50'
+      },
+      {
+        id: 'sinn_verstanden',
+        short: '3 · Sinn verstanden',
+        label: 'Sinn verstanden, Formulierung falsch',
+        desc: 'Kerngedanke stimmt, Fachbegriffe/Sprache ungenau.',
+        badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+        barColor: 'bg-amber-400',
+        cardBorder: 'border-amber-200 bg-amber-50/50'
+      },
+      {
+        id: 'formulierung_richtig_falsch',
+        short: '4 · Sinn nicht verstanden',
+        label: 'Formulierung richtig, aber falsch / Sinn nicht verstanden',
+        desc: 'Klingt geordnet, trifft aber den Sachverhalt nicht.',
+        badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+        barColor: 'bg-orange-500',
+        cardBorder: 'border-orange-200 bg-orange-50/50'
+      },
+      {
+        id: 'kein_sinn',
+        short: '5 · Kein sinnvoller Inhalt',
+        label: 'Keine sinnvolle Antwort / sprachlich nicht zu identifizieren',
+        desc: 'Zeichensalat, Unsinn oder ohne erkennbaren Bezug.',
+        badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
+        barColor: 'bg-rose-600',
+        cardBorder: 'border-rose-200 bg-rose-50/50'
+      }
+    ];
+
+    // ==================== ZUSTAND & STANDARDDATEN ====================
+    const DEFAULT_TASKS = [
+      {
+        id: 'task-1',
+        title: 'Osmose im Alltag',
+        type: 'open',
+        options: [],
+        question: 'Warum platzen reife Kirschen bei starkem Regen häufig auf? Erkläre den Vorgang mit Fachbegriffen.',
+        sampleSolution: 'Durch Osmose strömt Regenwasser (hypotonisch) durch die semipermeable Zellmembran in die zuckerreichen Fruchtzellen (hypertonisch) ein, bis der Turgor so stark ansteigt, dass die Zellwand platzt.',
+        keywords: ['Osmose', 'hypotonisch', 'hypertonisch', 'semipermeabel', 'Zellmembran', 'Turgor', 'Zellwand'],
+        selfTestEnabled: true
+      },
+      {
+        id: 'task-2',
+        title: 'Zellatmung & Energie',
+        type: 'open',
+        options: [],
+        question: 'Welche Rolle spielen Mitochondrien bei starker Muskelarbeit und welche Ausgangsstoffe werden dafür benötigt?',
+        sampleSolution: 'Mitochondrien sind die Orte der Zellatmung und produzieren ATP als universellen Energieträger für die Muskelkontraktion. Dafür werden Traubenzucker (Glucose) und Sauerstoff benötigt.',
+        keywords: ['Mitochondrien', 'Zellatmung', 'ATP', 'Glucose', 'Sauerstoff'],
+        selfTestEnabled: true
+      },
+      {
+        id: 'task-3',
+        title: 'Schnell-Check: Diffusion',
+        type: 'mc',
+        options: [
+          'Teilchen bewegen sich entlang des Konzentrationsgefälles bis zum Ausgleich.',
+          'Wasser wandert immer von hoher zu niedriger Salzkonzentration ohne Membran.',
+          'Aktiver Transport unter Verbrauch von ATP gegen das Gefälle.'
+        ],
+        question: 'Welche Aussage beschreibt den Vorgang der Diffusion korrekt?',
+        sampleSolution: 'Teilchen bewegen sich entlang des Konzentrationsgefälles bis zum Ausgleich.',
+        keywords: ['Konzentrationsgefälle', 'Ausgleich'],
+        selfTestEnabled: true
+      }
+    ];
+
+    const DEFAULT_RAW_ROSTER = [
+      'Lukas Weber',
+      'Leonie Braun',
+      'Max Mustermann',
+      'Max Schmidt',
+      'Mia Becker',
+      'Mia Schulz',
+      'Jonas Klein',
+      'Hannah Wolf',
+      'Noah Richter',
+      'Clara Neumann'
+    ].join('\n');
+
+    const DEMO_RESPONSES = [
+      {
+        id: 'demo-1',
+        taskId: 'task-1',
+        studentName: 'Lukas',
+        deviceId: 'D-101',
+        answer: 'Regenwasser ist hypotonisch gegenüber dem Zellsaft. Durch Osmose diffundiert Wasser durch die semipermeable Zellmembran in die Zelle, der Turgor steigt und die Zellwand reißt.',
+        manualGrade: null,
+        timestamp: '09:12'
+      },
+      {
+        id: 'demo-2',
+        taskId: 'task-1',
+        studentName: 'Leonie',
+        deviceId: 'D-102',
+        answer: 'Weil in der Kirsche viel Zucker ist (hypertonisch), zieht sie das Regenwasser (hypotonisch) durch Osmose an. Der Innendruck (Turgor) wird zu groß und sie platzt.',
+        manualGrade: null,
+        timestamp: '09:13'
+      },
+      {
+        id: 'demo-3',
+        taskId: 'task-1',
+        studentName: 'Max Mu.',
+        deviceId: 'D-103',
+        answer: 'Das Wasser wandert in die Kirsche rein, weil innen mehr Zucker drin ist und das außen ausgleichen will, bis die Schale den Druck nicht mehr aushält.',
+        manualGrade: null,
+        timestamp: '09:14'
+      },
+      {
+        id: 'demo-4',
+        taskId: 'task-1',
+        studentName: 'Mia Be.',
+        deviceId: 'D-104',
+        answer: 'Durch die Fotosynthese wird bei Regen zu viel Sauerstoff in der Zellmembran produziert, wodurch die Kirsche von innen nach außen verdunstet.',
+        manualGrade: null,
+        timestamp: '09:14'
+      },
+      {
+        id: 'demo-5',
+        taskId: 'task-1',
+        studentName: 'Jonas',
+        deviceId: 'D-105',
+        answer: 'asdfghjkl 12345 kp bro',
+        manualGrade: null,
+        timestamp: '09:15'
+      }
+    ];
+
+    const DEMO_SECURITY_LOGS = [
+      {
+        id: 'log-1',
+        timestamp: '09:10',
+        deviceId: 'D-105',
+        attemptedName: 'SkibidiKing',
+        type: 'invalid_name',
+        reason: 'Nicht in Klassenliste (Sofort-Kick)',
+        resolvedStudent: 'Jonas'
+      },
+      {
+        id: 'log-2',
+        timestamp: '09:15',
+        deviceId: 'D-105',
+        attemptedName: 'Jonas',
+        type: 'nonsense_answer',
+        reason: 'Unbrauchbare Antwort („asdfghjkl 12345 kp bro“)',
+        resolvedStudent: 'Jonas'
+      },
+      {
+        id: 'log-3',
+        timestamp: '09:11',
+        deviceId: 'D-103',
+        attemptedName: 'Max',
+        type: 'invalid_name',
+        reason: 'Mehrdeutiger Vorname – erforderlich: Max Mu. oder Max Sc.',
+        resolvedStudent: 'Max Mu.'
+      }
+    ];
+
+    function getOrCreateDeviceId() {
+      if (!window.__klassenPulsDeviceId) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let id = 'G-';
+        for (let i = 0; i < 4; i++) id += chars[Math.floor(Math.random() * chars.length)];
+        window.__klassenPulsDeviceId = id;
+      }
+      return window.__klassenPulsDeviceId;
+    }
+
+    function getDefaultBaseUrl() {
+      if (typeof window.__KLASSENPULS_BASE_URL === 'string' && window.__KLASSENPULS_BASE_URL.trim()) {
+        return window.__KLASSENPULS_BASE_URL.trim();
+      }
+      if (window.location.protocol.startsWith('http')) {
+        return window.location.href.split('?')[0];
+      }
+      return '';
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialRoom = (urlParams.get('room') || 'BIO-8A').toUpperCase();
+    const initialView = urlParams.get('view') || 'teacher';
+
+    let state = {
+      roomCode: initialRoom,
+      qrBaseUrl: getDefaultBaseUrl(),
+      tasks: JSON.parse(JSON.stringify(DEFAULT_TASKS)),
+      activeTaskIndex: 0,
+      responses: JSON.parse(JSON.stringify(DEMO_RESPONSES)),
+      rawRosterText: DEFAULT_RAW_ROSTER,
+      whitelist: [],
+      strictWhitelist: true,
+      kickedDevices: [],
+      securityLogs: JSON.parse(JSON.stringify(DEMO_SECURITY_LOGS)),
+      selectedClusterFilter: 'all',
+      selectedGradeFilter: 'all',
+      beamerShowSolution: false,
+      currentView: initialView,
+      studentSelectedMc: '',
+      verifiedStudentName: '',
+      deviceId: getOrCreateDeviceId(),
+      isCloudConnected: false
+    };
+
+    // ==================== KLASSENLISTEN-NORMIERUNG (Vorname Xy.) ====================
+    function normalizeRoster(rawText) {
+      const lines = rawText
+        .split(/\r?\n|;/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const parsed = [];
+      lines.forEach(line => {
+        if (line.includes(',')) {
+          const [last, first] = line.split(',').map(s => s.trim());
+          if (first) parsed.push({ first, last: last || '' });
+        } else {
+          const parts = line.split(/\s+/);
+          if (parts.length === 1) {
+            parsed.push({ first: parts[0], last: '' });
+          } else {
+            const first = parts[0];
+            const last = parts.slice(1).join(' ');
+            parsed.push({ first, last });
+          }
+        }
+      });
+
+      const firstCount = {};
+      parsed.forEach(p => {
+        const key = p.first.toLowerCase();
+        firstCount[key] = (firstCount[key] || 0) + 1;
+      });
+
+      const result = [];
+      const seenDisplay = new Set();
+      parsed.forEach(p => {
+        const key = p.first.toLowerCase();
+        let display = p.first;
+        if (firstCount[key] > 1 && p.last) {
+          const abbr = p.last.replace(/[^a-zA-ZäöüÄÖÜß]/g, '').slice(0, 2);
+          if (abbr) {
+            display = `${p.first} ${abbr.charAt(0).toUpperCase() + abbr.slice(1).toLowerCase()}.`;
+          }
+        }
+        if (!seenDisplay.has(display.toLowerCase())) {
+          seenDisplay.add(display.toLowerCase());
+          result.push(display);
+        }
+      });
+
+      return result;
+    }
+
+    state.whitelist = normalizeRoster(state.rawRosterText);
+
+    // ==================== BLÖDSINNS-AMPEL LOGIK (0 = GRÜN, 1 = GELB, >=2 = ROT) ====================
+    function getStudentStrikes(studentName) {
+      if (!studentName) return 0;
+      const lower = studentName.toLowerCase();
+      return state.securityLogs.filter(l =>
+        (l.resolvedStudent && l.resolvedStudent.toLowerCase() === lower) ||
+        (l.attemptedName && l.attemptedName.toLowerCase() === lower && l.type !== 'manual_kick')
+      ).length;
+    }
+
+    function getDeviceStrikes(deviceId) {
+      return state.securityLogs.filter(l => l.deviceId === deviceId).length;
+    }
+
+    function getTrafficLightInfo(strikes) {
+      if (strikes >= 2) {
+        return {
+          color: 'red',
+          label: `Rot (${strikes}× Blödsinn · Arbeitsverweigerung)`,
+          shortLabel: `Rot · ${strikes}×`,
+          dotClass: 'bg-rose-600 ring-2 ring-rose-200 animate-pulse',
+          badgeClass: 'bg-rose-100 text-rose-800 border-rose-300'
+        };
+      }
+      if (strikes === 1) {
+        return {
+          color: 'yellow',
+          label: 'Gelb (1× Blödsinn · Verwarnung)',
+          shortLabel: 'Gelb · 1×',
+          dotClass: 'bg-amber-400 ring-2 ring-amber-100',
+          badgeClass: 'bg-amber-100 text-amber-800 border-amber-300'
+        };
+      }
+      return {
+        color: 'green',
+        label: 'Grün (0× Blödsinn)',
+        shortLabel: 'Grün · 0×',
+        dotClass: 'bg-emerald-500',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      };
+    }
+
+    // ==================== 5-STUFEN-AUTOMATIKBEWERTUNG ====================
+    function isNonsenseContent(text) {
+      const clean = (text || '').trim();
+      if (clean.length < 3) return true;
+      if (/[bcdfghjklmnpqrstvwxyz]{6,}/i.test(clean)) return true;
+      if (/(.)\1{4,}/i.test(clean)) return true;
+      if (/^[\d\s.,!?+\-*/=<>()]+$/.test(clean)) return true;
+      const lower = clean.toLowerCase();
+      const trollPhrases = ['keine ahnung', 'weiß nicht', 'weiss nicht', 'kp', 'idk', 'egal', 'bla', 'asdf', 'qwert', 'lol', 'xd', 'bruh', 'skibidi', 'hurensohn', 'fick', 'scheiße'];
+      if (trollPhrases.some(p => lower === p || (clean.length < 18 && lower.includes(p)))) return true;
+      return false;
+    }
+
+    function evaluateAnswer5Stages(resp, task) {
+      if (resp.manualGrade) {
+        return GRADE_LEVELS.find(g => g.id === resp.manualGrade) || GRADE_LEVELS[4];
+      }
+
+      const text = (resp.answer || '').trim();
+      if (isNonsenseContent(text)) {
+        return GRADE_LEVELS[4];
+      }
+
+      if (task.type === 'mc') {
+        const isExact = text.toLowerCase() === (task.sampleSolution || '').trim().toLowerCase();
+        return isExact ? GRADE_LEVELS[0] : GRADE_LEVELS[3];
+      }
+
+      const lower = text.toLowerCase();
+      const keywords = (task.keywords || []).map(k => k.toLowerCase());
+      const matchedKeywords = keywords.filter(k => lower.includes(k));
+      const kwRatio = keywords.length > 0 ? matchedKeywords.length / keywords.length : 0;
+
+      const stopwords = new Set(['der', 'die', 'das', 'und', 'oder', 'in', 'im', 'zu', 'den', 'dem', 'ein', 'eine', 'einer', 'durch', 'mit', 'auf', 'für', 'von', 'sich', 'ist', 'sind', 'wird', 'werden', 'dass', 'weil', 'bis', 'so']);
+      const solWords = (task.sampleSolution || '')
+        .toLowerCase()
+        .replace(/[^a-zäöüß\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length > 3 && !stopwords.has(w));
+      const uniqueSolWords = [...new Set(solWords)];
+      const solHits = uniqueSolWords.filter(w => lower.includes(w));
+      const solRatio = uniqueSolWords.length > 0 ? solHits.length / uniqueSolWords.length : 0;
+
+      if (kwRatio >= 0.55 || (kwRatio >= 0.4 && solRatio >= 0.45)) {
+        return GRADE_LEVELS[0];
+      }
+
+      if (kwRatio >= 0.28 || solRatio >= 0.32) {
+        return GRADE_LEVELS[1];
+      }
+
+      const hasSentenceStructure = text.split(/\s+/).length >= 5;
+      const causalHints = ['weil', 'dadurch', 'deshalb', 'wandert', 'strömt', 'zieht', 'druck', 'ausgleich', 'innen', 'außen', 'platzt', 'reißt', 'energie', 'muskel'];
+      const hasCausalConcept = causalHints.some(c => lower.includes(c));
+      if (hasSentenceStructure && (solRatio >= 0.14 || (hasCausalConcept && kwRatio < 0.25))) {
+        return GRADE_LEVELS[2];
+      }
+
+      return GRADE_LEVELS[3];
+    }
+
+    // ==================== CLOUD SYNC (FIREBASE OPTIONAL) ====================
+    let db = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'klassenpuls-default';
+    let unsubscribeRoom = null;
+    let unsubscribeResponses = null;
+    let isApplyingRemoteUpdate = false;
+
+    async function initCloudSync() {
+      const badge = document.getElementById('sync-badge');
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          if (user) {
+            state.isCloudConnected = true;
+            badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
+            badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Live-Sync aktiv';
+            subscribeToRoom(state.roomCode);
+          }
+        });
+      } catch (err) {
+        console.warn('Cloud-Sync nicht verfügbar, nutze lokalen Modus:', err);
+      }
+    }
+
+    function subscribeToRoom(roomCode) {
+      if (!db || !state.isCloudConnected) return;
+      if (unsubscribeRoom) unsubscribeRoom();
+      if (unsubscribeResponses) unsubscribeResponses();
+
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'kp_rooms', roomCode);
+      const responsesCol = collection(db, 'artifacts', appId, 'public', 'data', `kp_resp_${roomCode}`);
+
+      getDoc(roomRef).then((snap) => {
+        if (!snap.exists()) {
+          pushRoomStateToCloud();
+        }
+      });
+
+      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        isApplyingRemoteUpdate = true;
+        if (Array.isArray(data.tasks) && data.tasks.length > 0) state.tasks = data.tasks;
+        if (typeof data.activeTaskIndex === 'number') state.activeTaskIndex = Math.min(data.activeTaskIndex, state.tasks.length - 1);
+        if (Array.isArray(data.whitelist)) state.whitelist = data.whitelist;
+        if (typeof data.rawRosterText === 'string') state.rawRosterText = data.rawRosterText;
+        if (typeof data.strictWhitelist === 'boolean') state.strictWhitelist = data.strictWhitelist;
+        if (Array.isArray(data.kickedDevices)) state.kickedDevices = data.kickedDevices;
+        if (Array.isArray(data.securityLogs)) state.securityLogs = data.securityLogs;
+
+        if (state.kickedDevices.includes(state.deviceId) && state.verifiedStudentName) {
+          state.verifiedStudentName = '';
+          showKickScreen(
+            'Von der Lehrkraft entfernt',
+            'Du wurdest von der Lehrkraft aus der aktuellen Sitzung entfernt. Bitte melde dich erneut korrekt an.',
+            getDeviceStrikes(state.deviceId)
+          );
+        }
+
+        renderAll();
+        isApplyingRemoteUpdate = false;
+      }, (err) => console.error('Room listener error:', err));
+
+      unsubscribeResponses = onSnapshot(responsesCol, (snapshot) => {
+        const cloudResponses = [];
+        snapshot.forEach((docSnap) => {
+          cloudResponses.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        state.responses = cloudResponses;
+        renderAll();
+      }, (err) => console.error('Responses listener error:', err));
+    }
+
+    async function pushRoomStateToCloud() {
+      if (!db || !state.isCloudConnected || isApplyingRemoteUpdate) return;
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'kp_rooms', state.roomCode);
+        await setDoc(roomRef, {
+          tasks: state.tasks,
+          activeTaskIndex: state.activeTaskIndex,
+          whitelist: state.whitelist,
+          rawRosterText: state.rawRosterText,
+          strictWhitelist: state.strictWhitelist,
+          kickedDevices: state.kickedDevices,
+          securityLogs: state.securityLogs,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (e) {
+        console.error('Fehler beim Speichern des Raum-Status:', e);
+      }
+    }
+
+    async function pushSingleResponseToCloud(respObj) {
+      if (!db || !state.isCloudConnected) return;
+      try {
+        const respRef = doc(db, 'artifacts', appId, 'public', 'data', `kp_resp_${state.roomCode}`, respObj.id);
+        await setDoc(respRef, respObj);
+      } catch (e) {
+        console.error('Fehler beim Speichern der Antwort:', e);
+      }
+    }
+
+    async function logSecurityEvent(eventObj) {
+      const fullEvent = {
+        id: 'log-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        timestamp: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        ...eventObj
+      };
+      state.securityLogs.unshift(fullEvent);
+      await pushRoomStateToCloud();
+      renderAll();
+    }
+
+    // ==================== HILFSFUNKTIONEN ====================
+    function getActiveTask() {
+      return state.tasks[state.activeTaskIndex] || state.tasks[0];
+    }
+
+    function getActiveResponses() {
+      const task = getActiveTask();
+      return state.responses.filter(r => r.taskId === task.id);
+    }
+
+    function tokenize(text) {
+      const stopwords = new Set(['der', 'die', 'das', 'und', 'oder', 'in', 'im', 'zu', 'den', 'dem', 'ein', 'eine', 'einer', 'durch', 'mit', 'auf', 'für', 'von', 'sich', 'ist', 'sind', 'wird', 'werden', 'dass', 'weil', 'bis', 'so', 'es', 'sie', 'er', 'wir', 'ihr', 'nicht', 'auch', 'als', 'bei', 'nach', 'über', 'unter', 'um', 'an', 'aus', 'vor', 'wie', 'was', 'warum']);
+      return text
+        .toLowerCase()
+        .replace(/[^a-zäöüß0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length > 2 && !stopwords.has(w));
+    }
+
+    function computeSimilarity(textA, textB) {
+      const setA = new Set(tokenize(textA));
+      const setB = new Set(tokenize(textB));
+      if (setA.size === 0 || setB.size === 0) return 0;
+      let intersection = 0;
+      setA.forEach(token => { if (setB.has(token)) intersection++; });
+      const union = setA.size + setB.size - intersection;
+      return union === 0 ? 0 : intersection / union;
+    }
+
+    function buildClusters(responses, task) {
+      const clusters = [];
+      const threshold = 0.22;
+
+      responses.forEach(resp => {
+        if (task.type === 'mc') {
+          let found = clusters.find(c => c.representative.toLowerCase() === resp.answer.toLowerCase());
+          if (found) {
+            found.items.push(resp);
+          } else {
+            clusters.push({
+              id: 'cluster-' + (clusters.length + 1),
+              representative: resp.answer,
+              items: [resp]
+            });
+          }
+          return;
+        }
+
+        let bestCluster = null;
+        let bestScore = 0;
+        clusters.forEach(cluster => {
+          const score = computeSimilarity(resp.answer, cluster.representative);
+          if (score > bestScore) {
+            bestScore = score;
+            bestCluster = cluster;
+          }
+        });
+
+        if (bestCluster && bestScore >= threshold) {
+          bestCluster.items.push(resp);
+        } else {
+          clusters.push({
+            id: 'cluster-' + (clusters.length + 1),
+            representative: resp.answer,
+            items: [resp]
+          });
+        }
+      });
+
+      clusters.sort((a, b) => b.items.length - a.items.length);
+
+      return clusters.map((cluster, idx) => {
+        const allText = cluster.items.map(i => i.answer.toLowerCase()).join(' ');
+        const matchedKeywords = (task.keywords || []).filter(kw => allText.includes(kw.toLowerCase()));
+        const coverageRatio = (task.keywords && task.keywords.length > 0) ? matchedKeywords.length / task.keywords.length : 0;
+
+        let title = `Antwortgruppe ${idx + 1}`;
+        let badgeColor = 'bg-slate-100 text-slate-700';
+        if (task.type === 'mc') {
+          const isCorrect = cluster.representative.toLowerCase() === task.sampleSolution.toLowerCase();
+          title = isCorrect ? 'Gewählte Lösung (Korrekt)' : 'Gewählte Alternative';
+          badgeColor = isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800';
+        } else if (coverageRatio >= 0.5) {
+          title = 'Fachsprachlich präzise Lösung';
+          badgeColor = 'bg-emerald-100 text-emerald-800';
+        } else if (coverageRatio >= 0.25) {
+          title = 'Teilaspekte & Grundprinzip erkannt';
+          badgeColor = 'bg-amber-100 text-amber-800';
+        } else {
+          title = 'Alltagssprachlich / Unvollständig';
+          badgeColor = 'bg-rose-100 text-rose-800';
+        }
+
+        return {
+          ...cluster,
+          title,
+          badgeColor,
+          matchedKeywords,
+          percentage: responses.length ? Math.round((cluster.items.length / responses.length) * 100) : 0
+        };
+      });
+    }
+
+    // ==================== QR-CODE & KONFIGURIERBARE BASIS-URL ====================
+    function buildJoinUrl() {
+      const rawBase = (state.qrBaseUrl || '').trim();
+      const fallbackBase = window.location.protocol.startsWith('http')
+        ? window.location.href.split('?')[0]
+        : 'https://klassenpuls.example.org/app/';
+      const base = rawBase || fallbackBase;
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}room=${encodeURIComponent(state.roomCode)}&view=student`;
+    }
+
+    function renderQRCode() {
+      const container = document.getElementById('qrcode');
+      container.innerHTML = '';
+      const joinUrl = buildJoinUrl();
+      new QRCode(container, {
+        text: joinUrl,
+        width: 128,
+        height: 128,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      document.getElementById('room-code-display').textContent = state.roomCode;
+      document.getElementById('student-room-label').textContent = state.roomCode;
+      document.getElementById('student-device-label').textContent = `#${state.deviceId}`;
+      const baseInput = document.getElementById('qr-base-url-input');
+      if (baseInput && document.activeElement !== baseInput) {
+        baseInput.value = state.qrBaseUrl;
+      }
+    }
+
+    window.updateQrBaseUrl = function(val) {
+      state.qrBaseUrl = (val || '').trim();
+      renderQRCode();
+    };
+
+    window.generateNewRoomCode = function() {
+      const prefixes = ['BIO', 'CHE', 'NAWI', 'KURS'];
+      const p = prefixes[Math.floor(Math.random() * prefixes.length)];
+      const num = Math.floor(10 + Math.random() * 89);
+      state.roomCode = `${p}-${num}`;
+      renderQRCode();
+      if (state.isCloudConnected) subscribeToRoom(state.roomCode);
+    };
+
+    window.copyJoinLink = function() {
+      const joinUrl = buildJoinUrl();
+      navigator.clipboard?.writeText(joinUrl);
+      const btn = document.getElementById('btn-copy-link');
+      btn.textContent = 'Kopiert!';
+      setTimeout(() => { btn.textContent = 'Link kopieren'; }, 1800);
+    };
+
+    // ==================== KLASSENLISTE, AMPEL & KICK-LOGIK ====================
+    window.applyWhitelistFromTextarea = async function() {
+      const raw = document.getElementById('whitelist-raw-input').value;
+      state.rawRosterText = raw;
+      state.whitelist = normalizeRoster(raw);
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.saveWhitelistSettings = async function() {
+      state.strictWhitelist = document.getElementById('toggle-strict-whitelist').checked;
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.resetAllStrikes = async function() {
+      state.securityLogs = [];
+      state.kickedDevices = [];
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.handleRosterCSV = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const text = e.target.result;
+        document.getElementById('whitelist-raw-input').value = text;
+        await window.applyWhitelistFromTextarea();
+      };
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    };
+
+    window.kickStudentByName = async function(studentName, deviceId) {
+      if (deviceId && !state.kickedDevices.includes(deviceId)) {
+        state.kickedDevices.push(deviceId);
+      }
+      state.responses = state.responses.filter(r => r.studentName.toLowerCase() !== studentName.toLowerCase());
+      await logSecurityEvent({
+        deviceId: deviceId || 'Unbekannt',
+        attemptedName: studentName,
+        type: 'manual_kick',
+        reason: 'Manueller Kick durch Lehrkraft',
+        resolvedStudent: studentName
+      });
+    };
+
+    window.clearSecurityLogs = async function() {
+      state.securityLogs = [];
+      state.kickedDevices = [];
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    function showKickScreen(title, reason, strikes) {
+      document.getElementById('kick-screen-title').textContent = title;
+      document.getElementById('kick-screen-reason').innerHTML = reason;
+      document.getElementById('kick-device-id').textContent = `#${state.deviceId}`;
+      document.getElementById('kick-device-strikes').textContent = strikes;
+      document.getElementById('student-main-card').classList.add('hidden');
+      document.getElementById('student-kicked-screen').classList.remove('hidden');
+    }
+
+    window.dismissKickScreen = function() {
+      document.getElementById('student-kicked-screen').classList.add('hidden');
+      document.getElementById('student-main-card').classList.remove('hidden');
+      document.getElementById('student-name').value = '';
+      document.getElementById('student-name').focus();
+    };
+
+    // ==================== DATEI-IMPORT & EXPORT (CSV / JSON) ====================
+    function showImportFeedback(msg, isError = false) {
+      const box = document.getElementById('import-feedback');
+      box.textContent = msg;
+      box.className = `mt-3 p-3 rounded-xl text-xs font-medium ${isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`;
+      box.classList.remove('hidden');
+      setTimeout(() => box.classList.add('hidden'), 5000);
+    }
+
+    window.downloadTemplateCSV = function() {
+      const header = 'Titel;Frage;Typ;Optionen;Musterloesung;Schluesselbegriffe;Selbsttest';
+      const rows = [
+        'Osmose im Alltag;Warum platzen Kirschen bei starkem Regen auf?;offen;;Durch Osmose strömt Regenwasser (hypotonisch) in die zuckerreichen Fruchtzellen (hypertonisch) ein, bis der Turgor die Zellwand sprengt.;Osmose|hypotonisch|hypertonisch|Turgor|Zellwand;ja',
+        'Enzymwirkung;Wie beeinflusst eine starke Temperaturerhöhung über 60 °C die Enzymaktivität?;offen;;Durch die Hitze kommt es zur Denaturierung des Enzyms: Die räumliche Struktur des aktiven Zentrums verändert sich irreversibel und das Substrat passt nicht mehr.;Denaturierung|aktives Zentrum|räumliche Struktur|Substrat;ja',
+        'Fotosynthese-Check;Welche Ausgangsstoffe benötigt die Pflanze für die Fotosynthese?;mc;Kohlenstoffdioxid und Wasser|Sauerstoff und Traubenzucker|Stickstoff und Mineralstoffe;Kohlenstoffdioxid und Wasser;Kohlenstoffdioxid|Wasser;ja'
+      ];
+      const csvContent = '\uFEFF' + [header, ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'KlassenPuls_Aufgaben_Vorlage.csv';
+      a.click();
+    };
+
+    window.handleFileUpload = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const content = e.target.result;
+          let importedTasks = [];
+
+          if (file.name.toLowerCase().endsWith('.json')) {
+            const parsed = JSON.parse(content);
+            const list = Array.isArray(parsed) ? parsed : (parsed.tasks || []);
+            importedTasks = list.map((item, idx) => ({
+              id: item.id || `imp-${Date.now()}-${idx}`,
+              title: item.title || item.Titel || `Aufgabe ${idx + 1}`,
+              type: (item.type || item.Typ || 'open').toLowerCase().startsWith('mc') ? 'mc' : 'open',
+              options: Array.isArray(item.options) ? item.options : (item.Optionen ? String(item.Optionen).split('|').map(s => s.trim()).filter(Boolean) : []),
+              question: item.question || item.Frage || '',
+              sampleSolution: item.sampleSolution || item.Musterloesung || '',
+              keywords: Array.isArray(item.keywords) ? item.keywords : (item.Schluesselbegriffe ? String(item.Schluesselbegriffe).split(/[|,]/).map(s => s.trim()).filter(Boolean) : []),
+              selfTestEnabled: item.selfTestEnabled !== undefined ? Boolean(item.selfTestEnabled) : String(item.Selbsttest || 'ja').toLowerCase() !== 'nein'
+            })).filter(t => t.question);
+          } else {
+            const lines = content.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const delimiter = lines[0].includes(';') ? ';' : ',';
+            const dataLines = lines[0].toLowerCase().includes('frage') ? lines.slice(1) : lines;
+
+            importedTasks = dataLines.map((line, idx) => {
+              const cols = line.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
+              const [title, question, typeRaw, optionsRaw, solution, keywordsRaw, selfTestRaw] = cols;
+              const isMc = (typeRaw || '').toLowerCase().startsWith('mc');
+              return {
+                id: `csv-${Date.now()}-${idx}`,
+                title: title || `Aufgabe ${idx + 1}`,
+                type: isMc ? 'mc' : 'open',
+                options: isMc && optionsRaw ? optionsRaw.split('|').map(s => s.trim()).filter(Boolean) : [],
+                question: question || '',
+                sampleSolution: solution || '',
+                keywords: keywordsRaw ? keywordsRaw.split(/[|,]/).map(s => s.trim()).filter(Boolean) : [],
+                selfTestEnabled: (selfTestRaw || 'ja').toLowerCase() !== 'nein'
+              };
+            }).filter(t => t.question);
+          }
+
+          if (importedTasks.length === 0) {
+            showImportFeedback('Keine gültigen Aufgaben in der Datei gefunden.', true);
+            return;
+          }
+
+          state.tasks = importedTasks;
+          state.activeTaskIndex = 0;
+          state.selectedClusterFilter = 'all';
+          state.selectedGradeFilter = 'all';
+          state.beamerShowSolution = false;
+          await pushRoomStateToCloud();
+          renderAll();
+          showImportFeedback(`${importedTasks.length} Aufgabe(n) erfolgreich geladen und an verbundene Geräte gesendet.`);
+        } catch (err) {
+          showImportFeedback('Fehler beim Lesen der Datei: ' + err.message, true);
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    };
+
+    window.exportTaskSetJSON = function() {
+      const payload = { exportedAt: new Date().toISOString(), roomCode: state.roomCode, tasks: state.tasks };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KlassenPuls_Set_${state.roomCode}.json`;
+      a.click();
+    };
+
+    // ==================== AUFGABEN-NAVIGATION & BEARBEITUNG ====================
+    window.selectTaskByIndex = async function(idx) {
+      state.activeTaskIndex = Number(idx);
+      state.selectedClusterFilter = 'all';
+      state.selectedGradeFilter = 'all';
+      state.beamerShowSolution = false;
+      state.studentSelectedMc = '';
+      document.getElementById('student-feedback-box').classList.add('hidden');
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.prevTask = function() {
+      if (state.activeTaskIndex > 0) window.selectTaskByIndex(state.activeTaskIndex - 1);
+    };
+
+    window.nextTask = function() {
+      if (state.activeTaskIndex < state.tasks.length - 1) window.selectTaskByIndex(state.activeTaskIndex + 1);
+    };
+
+    window.toggleEditOptionsField = function() {
+      const isMc = document.getElementById('input-task-type').value === 'mc';
+      document.getElementById('edit-mc-options-wrapper').classList.toggle('hidden', !isMc);
+    };
+
+    window.toggleEditQuestion = function() {
+      const disp = document.getElementById('question-display');
+      const edit = document.getElementById('question-edit');
+      const isEditing = !edit.classList.contains('hidden');
+      const task = getActiveTask();
+      if (!isEditing) {
+        document.getElementById('input-task-title').value = task.title || '';
+        document.getElementById('input-task-type').value = task.type || 'open';
+        document.getElementById('input-question').value = task.question || '';
+        document.getElementById('input-mc-options').value = (task.options || []).join(' | ');
+        document.getElementById('input-solution').value = task.sampleSolution || '';
+        document.getElementById('input-keywords').value = (task.keywords || []).join(', ');
+        window.toggleEditOptionsField();
+      }
+      disp.classList.toggle('hidden', !isEditing);
+      edit.classList.toggle('hidden', isEditing);
+    };
+
+    window.saveQuestion = async function() {
+      const task = getActiveTask();
+      const newQ = document.getElementById('input-question').value.trim();
+      const newS = document.getElementById('input-solution').value.trim();
+      if (!newQ) return;
+      task.title = document.getElementById('input-task-title').value.trim() || 'Aufgabe';
+      task.type = document.getElementById('input-task-type').value;
+      task.question = newQ;
+      task.options = task.type === 'mc'
+        ? document.getElementById('input-mc-options').value.split('|').map(s => s.trim()).filter(Boolean)
+        : [];
+      task.sampleSolution = newS;
+      task.keywords = document.getElementById('input-keywords').value.split(',').map(s => s.trim()).filter(Boolean);
+      window.toggleEditQuestion();
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.updateSettings = async function() {
+      const task = getActiveTask();
+      task.selfTestEnabled = document.getElementById('toggle-selftest').checked;
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    window.openNewTaskModal = function() { document.getElementById('new-task-modal').classList.remove('hidden'); };
+    window.closeNewTaskModal = function() { document.getElementById('new-task-modal').classList.add('hidden'); };
+    window.toggleNewTaskOptions = function() {
+      const isMc = document.getElementById('new-task-type').value === 'mc';
+      document.getElementById('new-task-options-wrap').classList.toggle('hidden', !isMc);
+    };
+
+    window.createNewTask = async function() {
+      const q = document.getElementById('new-task-question').value.trim();
+      if (!q) return;
+      const type = document.getElementById('new-task-type').value;
+      const newTask = {
+        id: 'task-' + Date.now(),
+        title: document.getElementById('new-task-title').value.trim() || `Aufgabe ${state.tasks.length + 1}`,
+        type,
+        options: type === 'mc' ? document.getElementById('new-task-options').value.split('|').map(s => s.trim()).filter(Boolean) : [],
+        question: q,
+        sampleSolution: document.getElementById('new-task-solution').value.trim(),
+        keywords: document.getElementById('new-task-keywords').value.split(',').map(s => s.trim()).filter(Boolean),
+        selfTestEnabled: true
+      };
+      state.tasks.push(newTask);
+      state.activeTaskIndex = state.tasks.length - 1;
+      window.closeNewTaskModal();
+      await pushRoomStateToCloud();
+      renderAll();
+    };
+
+    // ==================== ANSICHTEN WECHSELN ====================
+    window.switchView = function(viewName) {
+      state.currentView = viewName;
+      document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.classList.remove('bg-indigo-600', 'text-white');
+        btn.classList.add('text-slate-300');
+      });
+      const activeBtn = document.getElementById(`tab-${viewName}`);
+      activeBtn.classList.add('bg-indigo-600', 'text-white');
+      activeBtn.classList.remove('text-slate-300');
+
+      renderAll();
+    };
+
+    // ==================== LEHRER-ANSICHT RENDERN ====================
+    window.setClusterFilter = function(clusterId) {
+      state.selectedClusterFilter = clusterId;
+      renderTeacherView();
+    };
+
+    window.filterByGrade = function(gradeId) {
+      state.selectedGradeFilter = gradeId;
+      document.getElementById('btn-reset-grade-filter').classList.toggle('hidden', gradeId === 'all');
+      renderTeacherView();
+    };
+
+    window.overrideResponseGrade = async function(respId, newGradeId) {
+      const resp = state.responses.find(r => r.id === respId);
+      if (!resp) return;
+      resp.manualGrade = newGradeId === 'auto' ? null : newGradeId;
+      await pushSingleResponseToCloud(resp);
+      renderAll();
+    };
+
+    function renderTeacherView() {
+      const task = getActiveTask();
+      const responses = getActiveResponses();
+
+      const selector = document.getElementById('task-selector');
+      selector.innerHTML = state.tasks.map((t, i) => `<option value="${i}" ${i === state.activeTaskIndex ? 'selected' : ''}>${i + 1}. ${escapeHtml(t.title || t.question.slice(0, 40))}</option>`).join('');
+      document.getElementById('task-counter-badge').textContent = `Aufgabe ${state.activeTaskIndex + 1} von ${state.tasks.length}`;
+      document.getElementById('btn-prev-task').disabled = state.activeTaskIndex === 0;
+      document.getElementById('btn-next-task').disabled = state.activeTaskIndex >= state.tasks.length - 1;
+
+      document.getElementById('display-task-title').textContent = task.title || 'Aufgabe';
+      document.getElementById('teacher-task-type-badge').textContent = task.type === 'mc' ? 'Auswahlfrage (MC)' : 'Offene Textantwort';
+      document.getElementById('display-question-title').textContent = task.question;
+      document.getElementById('display-sample-solution').textContent = task.sampleSolution || '—';
+      document.getElementById('toggle-selftest').checked = task.selfTestEnabled;
+
+      const mcBox = document.getElementById('display-mc-options');
+      if (task.type === 'mc' && task.options.length > 0) {
+        mcBox.classList.remove('hidden');
+        mcBox.innerHTML = task.options.map(opt => {
+          const isSol = opt.toLowerCase() === task.sampleSolution.toLowerCase();
+          return `<span class="text-xs px-2.5 py-1 rounded-lg border ${isSol ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-600'}">${isSol ? '✓ ' : ''}${escapeHtml(opt)}</span>`;
+        }).join('');
+      } else {
+        mcBox.classList.add('hidden');
+      }
+
+      document.getElementById('display-keywords').innerHTML = (task.keywords || []).map(kw =>
+        `<span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded text-xs font-medium">${escapeHtml(kw)}</span>`
+      ).join('');
+
+      const clusters = buildClusters(responses, task);
+      document.getElementById('stat-count').textContent = responses.length;
+      document.getElementById('stat-whitelist-count').textContent = state.whitelist.length;
+
+      let gCount = 0, yCount = 0, rCount = 0;
+      state.whitelist.forEach(name => {
+        const s = getStudentStrikes(name);
+        if (s >= 2) rCount++;
+        else if (s === 1) yCount++;
+        else gCount++;
+      });
+      document.getElementById('stat-traffic-summary').textContent = `${gCount} grün / ${yCount} gelb / ${rCount} rot`;
+
+      const gradeCounts = {};
+      GRADE_LEVELS.forEach(g => gradeCounts[g.id] = 0);
+      responses.forEach(r => {
+        const g = evaluateAnswer5Stages(r, task);
+        gradeCounts[g.id] = (gradeCounts[g.id] || 0) + 1;
+      });
+
+      document.getElementById('grade-summary-cards').innerHTML = GRADE_LEVELS.map(g => {
+        const count = gradeCounts[g.id] || 0;
+        const pct = responses.length ? Math.round((count / responses.length) * 100) : 0;
+        const isSelected = state.selectedGradeFilter === g.id;
+        return `
+          <button onclick="filterByGrade('${g.id}')" class="text-left p-3 rounded-xl border transition ${isSelected ? 'ring-2 ring-indigo-500 border-indigo-400 bg-indigo-50/40' : g.cardBorder}">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${g.badgeClass}">${g.short}</span>
+              <span class="text-sm font-extrabold text-slate-900">${count} <span class="text-[11px] font-normal text-slate-500">(${pct}%)</span></span>
+            </div>
+            <div class="text-[11px] font-semibold text-slate-800 leading-snug line-clamp-2">${g.label}</div>
+          </button>
+        `;
+      }).join('');
+
+      const filterContainer = document.getElementById('teacher-cluster-filters');
+      let filterHtml = `
+        <button onclick="setClusterFilter('all')" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${state.selectedClusterFilter === 'all' ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+          Alle (${responses.length})
+        </button>
+      `;
+      clusters.forEach((c, i) => {
+        const active = state.selectedClusterFilter === c.id;
+        filterHtml += `
+          <button onclick="setClusterFilter('${c.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${active ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}">
+            Gruppe ${i + 1} (${c.items.length})
+          </button>
+        `;
+      });
+      filterContainer.innerHTML = filterHtml;
+
+      const respToCluster = {};
+      clusters.forEach((c, idx) => {
+        c.items.forEach(item => { respToCluster[item.id] = { index: idx + 1, title: c.title, badgeColor: c.badgeColor, id: c.id }; });
+      });
+
+      let filteredResponses = responses;
+      if (state.selectedClusterFilter !== 'all') {
+        filteredResponses = filteredResponses.filter(r => respToCluster[r.id]?.id === state.selectedClusterFilter);
+      }
+      if (state.selectedGradeFilter !== 'all') {
+        filteredResponses = filteredResponses.filter(r => evaluateAnswer5Stages(r, task).id === state.selectedGradeFilter);
+      }
+
+      const tbody = document.getElementById('teacher-table-body');
+      if (filteredResponses.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-sm">Keine Antworten für diese Auswahl vorhanden.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredResponses.map(r => {
+        const cInfo = respToCluster[r.id] || { index: '-', title: 'Einzeln', badgeColor: 'bg-slate-100 text-slate-600' };
+        const strikes = getStudentStrikes(r.studentName);
+        const ampel = getTrafficLightInfo(strikes);
+        const gradeObj = evaluateAnswer5Stages(r, task);
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4 whitespace-nowrap align-top">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full shrink-0 ${ampel.dotClass}" title="${ampel.label}"></span>
+                <span class="font-semibold text-slate-900">${escapeHtml(r.studentName)}</span>
+              </div>
+              <div class="mt-1 flex items-center gap-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border ${ampel.badgeClass}">${ampel.shortLabel}</span>
+                <span class="text-[10px] text-slate-400 font-mono">#${escapeHtml(r.deviceId || '—')} · ${r.timestamp}</span>
+              </div>
+            </td>
+            <td class="py-3.5 px-4 text-slate-700 max-w-md align-top leading-relaxed">${escapeHtml(r.answer)}</td>
+            <td class="py-3.5 px-4 align-top">
+              <div class="space-y-1.5">
+                <span class="inline-block px-2.5 py-1 rounded-lg text-xs font-semibold border ${gradeObj.badgeClass}">
+                  ${gradeObj.label}
+                </span>
+                <div>
+                  <select onchange="overrideResponseGrade('${r.id}', this.value)" class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none">
+                    <option value="auto" ${!r.manualGrade ? 'selected' : ''}>Auto-Bewertung</option>
+                    ${GRADE_LEVELS.map(g => `<option value="${g.id}" ${r.manualGrade === g.id ? 'selected' : ''}>Manuell: ${g.short}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </td>
+            <td class="py-3.5 px-4 whitespace-nowrap align-top">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${cInfo.badgeColor}">
+                Gruppe ${cInfo.index}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 whitespace-nowrap text-right align-top">
+              <button onclick="kickStudentByName('${escapeHtml(r.studentName)}', '${escapeHtml(r.deviceId || '')}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition" title="Schüler sofort aus dem Raum kicken">
+                Kicken
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ==================== BEAMER-ANSICHT RENDERN (OHNE NAMEN) ====================
+    window.toggleBeamerSolution = function() {
+      state.beamerShowSolution = !state.beamerShowSolution;
+      renderBeamerView();
+    };
+
+    function renderBeamerView() {
+      const task = getActiveTask();
+      const responses = getActiveResponses();
+
+      document.getElementById('beamer-task-badge').textContent = `Aufgabe ${state.activeTaskIndex + 1} von ${state.tasks.length}`;
+      document.getElementById('beamer-question-title').textContent = task.question;
+      document.getElementById('beamer-total-count').textContent = responses.length;
+      document.getElementById('beamer-solution-text').textContent = task.sampleSolution || 'Keine Musterlösung hinterlegt.';
+
+      const solBox = document.getElementById('beamer-solution-box');
+      const solBtn = document.getElementById('btn-beamer-solution');
+      if (state.beamerShowSolution) {
+        solBox.classList.remove('hidden');
+        solBtn.textContent = 'Musterlösung ausblenden';
+      } else {
+        solBox.classList.add('hidden');
+        solBtn.textContent = 'Musterlösung einblenden';
+      }
+
+      const gradeCounts = {};
+      GRADE_LEVELS.forEach(g => gradeCounts[g.id] = 0);
+      responses.forEach(r => {
+        const g = evaluateAnswer5Stages(r, task);
+        gradeCounts[g.id] = (gradeCounts[g.id] || 0) + 1;
+      });
+
+      document.getElementById('beamer-grade-bars').innerHTML = GRADE_LEVELS.map(g => {
+        const count = gradeCounts[g.id] || 0;
+        const pct = responses.length ? Math.round((count / responses.length) * 100) : 0;
+        return `
+          <div class="bg-slate-900/80 border border-slate-700/80 rounded-lg p-3">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-200">${g.short}</span>
+              <span class="font-bold text-white">${pct}% (${count})</span>
+            </div>
+            <div class="w-full bg-slate-700 rounded-full h-1.5 mb-1.5 overflow-hidden">
+              <div class="${g.barColor} h-1.5 rounded-full" style="width: ${pct}%"></div>
+            </div>
+            <div class="text-[11px] text-slate-400 leading-tight">${g.label}</div>
+          </div>
+        `;
+      }).join('');
+
+      const clusters = buildClusters(responses, task);
+      const grid = document.getElementById('beamer-clusters-grid');
+
+      if (clusters.length === 0) {
+        grid.innerHTML = `<div class="col-span-2 text-center py-10 text-slate-400 bg-slate-800/40 rounded-xl border border-slate-800">Noch keine Schülerantworten eingegangen.</div>`;
+      } else {
+        grid.innerHTML = clusters.map((c, idx) => `
+          <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md ${c.badgeColor}">
+                  Gruppe ${idx + 1}: ${c.title}
+                </span>
+                <span class="text-lg font-extrabold text-white">${c.percentage}% <span class="text-xs font-normal text-slate-400">(${c.items.length})</span></span>
+              </div>
+              
+              <div class="w-full bg-slate-700 rounded-full h-2 mb-4 overflow-hidden">
+                <div class="bg-indigo-500 h-2 rounded-full transition-all duration-500" style="width: ${c.percentage}%"></div>
+              </div>
+
+              <div class="text-xs text-slate-400 mb-1">Typische Formulierung aus der Klasse:</div>
+              <blockquote class="text-sm text-slate-200 italic border-l-2 border-indigo-400 pl-3 py-1 bg-slate-900/40 rounded-r-lg">
+                „${escapeHtml(c.representative)}“
+              </blockquote>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-700/70 flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] text-slate-400">Erkannte Begriffe:</span>
+              ${c.matchedKeywords.length > 0
+                ? c.matchedKeywords.map(k => `<span class="text-[11px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">${escapeHtml(k)}</span>`).join('')
+                : `<span class="text-[11px] text-slate-500">Keine Schlüsselbegriffe</span>`
+              }
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const kwContainer = document.getElementById('beamer-keywords');
+      const allAnswersLower = responses.map(r => r.answer.toLowerCase());
+      kwContainer.innerHTML = (task.keywords || []).map(kw => {
+        const count = allAnswersLower.filter(ans => ans.includes(kw.toLowerCase())).length;
+        const pct = responses.length ? Math.round((count / responses.length) * 100) : 0;
+        return `
+          <div class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs flex items-center gap-2">
+            <span class="font-semibold text-slate-200">${escapeHtml(kw)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">${count}× (${pct}%)</span>
+          </div>
+        `;
+      }).join('');
+
+      const insightEl = document.getElementById('beamer-insight-text');
+      if (responses.length === 0) {
+        insightEl.textContent = 'Warte auf Eingaben der Klasse über den QR-Code.';
+      } else {
+        const topCluster = clusters[0];
+        const missingKw = (task.keywords || []).filter(kw => !allAnswersLower.some(a => a.includes(kw.toLowerCase())));
+        let msg = `Die größte Antwortgruppe (${topCluster.percentage}% der Klasse) lässt sich als „${topCluster.title}“ einordnen.`;
+        if (missingKw.length > 0) {
+          msg += ` Folgende Fachbegriffe wurden bisher noch gar nicht genannt: ${missingKw.join(', ')}.`;
+        } else {
+          msg += ` Alle erwarteten Schlüsselbegriffe wurden in der Klasse bereits mindestens einmal verwendet.`;
+        }
+        insightEl.textContent = msg;
+      }
+    }
+
+    // ==================== KLASSENLISTE, AMPEL & LOG ANSICHT RENDERN ====================
+    function renderWhitelistView() {
+      document.getElementById('whitelist-raw-input').value = state.rawRosterText;
+      document.getElementById('toggle-strict-whitelist').checked = state.strictWhitelist;
+      document.getElementById('whitelist-badge-count').textContent = state.whitelist.length;
+
+      let gCount = 0, yCount = 0, rCount = 0;
+      state.whitelist.forEach(name => {
+        const s = getStudentStrikes(name);
+        if (s >= 2) rCount++;
+        else if (s === 1) yCount++;
+        else gCount++;
+      });
+      document.getElementById('ampel-count-green').textContent = gCount;
+      document.getElementById('ampel-count-yellow').textContent = yCount;
+      document.getElementById('ampel-count-red').textContent = rCount;
+
+      const kickBadge = document.getElementById('kick-badge');
+      const alertTotal = yCount + rCount;
+      if (alertTotal > 0) {
+        kickBadge.textContent = alertTotal;
+        kickBadge.classList.remove('hidden');
+      } else {
+        kickBadge.classList.add('hidden');
+      }
+
+      const activeNames = new Set(getActiveResponses().map(r => r.studentName.toLowerCase()));
+
+      document.getElementById('whitelist-pills-container').innerHTML = state.whitelist.map(name => {
+        const online = activeNames.has(name.toLowerCase());
+        const strikes = getStudentStrikes(name);
+        const ampel = getTrafficLightInfo(strikes);
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${strikes >= 2 ? 'bg-rose-50/70 border-rose-300' : strikes === 1 ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200'}">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full shrink-0 ${ampel.dotClass}" title="${ampel.label}"></span>
+              <span class="text-xs font-bold text-slate-900">${escapeHtml(name)}</span>
+              ${online ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700 font-semibold">aktiv</span>' : ''}
+            </div>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${ampel.badgeClass}">${ampel.label}</span>
+          </div>
+        `;
+      }).join('');
+
+      const missing = state.whitelist.filter(name => !activeNames.has(name.toLowerCase()));
+      document.getElementById('missing-count-badge').textContent = `${missing.length} offen`;
+      const missingContainer = document.getElementById('missing-students-list');
+      if (missing.length === 0) {
+        missingContainer.innerHTML = `<span class="text-xs text-emerald-700 font-semibold">✓ Alle Schüler/innen der Klassenliste haben bereits eine Antwort abgegeben!</span>`;
+      } else {
+        missingContainer.innerHTML = missing.map(name => `
+          <span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-900 border border-amber-200">
+            ${escapeHtml(name)}
+          </span>
+        `).join('');
+      }
+
+      const logBody = document.getElementById('security-log-body');
+      if (state.securityLogs.length === 0) {
+        logBody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">Keine Blödsinnsversuche oder Kicks protokolliert.</td></tr>`;
+      } else {
+        logBody.innerHTML = state.securityLogs.map(log => {
+          const strikes = log.resolvedStudent ? getStudentStrikes(log.resolvedStudent) : getDeviceStrikes(log.deviceId);
+          const ampel = getTrafficLightInfo(strikes);
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">${escapeHtml(log.timestamp)}</td>
+              <td class="py-2.5 px-3 font-mono font-semibold text-slate-700 whitespace-nowrap">#${escapeHtml(log.deviceId)}</td>
+              <td class="py-2.5 px-3">
+                <span class="font-semibold text-rose-700">„${escapeHtml(log.attemptedName)}“</span>
+                <div class="text-[11px] text-slate-500">${escapeHtml(log.reason)}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                ${log.resolvedStudent
+                  ? `<div class="space-y-1">
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 text-white font-semibold">✓ ${escapeHtml(log.resolvedStudent)}</span>
+                      <div><span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded border ${ampel.badgeClass}">${ampel.label}</span></div>
+                    </div>`
+                  : `<span class="text-slate-400 italic">Noch kein gültiger Login von diesem Gerät</span>`
+                }
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    // ==================== SCHÜLER-ANSICHT RENDERN ====================
+    function renderStudentView() {
+      const task = getActiveTask();
+      document.getElementById('student-question-text').textContent = task.question;
+      document.getElementById('student-device-label').textContent = `#${state.deviceId}`;
+
+      const badge = document.getElementById('student-selftest-badge');
+      if (task.selfTestEnabled) {
+        badge.textContent = 'Selbsttest aktiv';
+        badge.className = 'bg-indigo-500 text-white px-2 py-0.5 rounded font-medium';
+      } else {
+        badge.textContent = 'Sammel-Modus';
+        badge.className = 'bg-slate-700 text-slate-300 px-2 py-0.5 rounded font-medium';
+      }
+
+      if (state.verifiedStudentName) {
+        document.getElementById('student-name').value = state.verifiedStudentName;
+        document.getElementById('student-name-saved-hint').classList.remove('hidden');
+      }
+
+      const openWrap = document.getElementById('student-open-wrapper');
+      const mcWrap = document.getElementById('student-mc-wrapper');
+      if (task.type === 'mc' && task.options.length > 0) {
+        openWrap.classList.add('hidden');
+        mcWrap.classList.remove('hidden');
+        document.getElementById('student-mc-choices').innerHTML = task.options.map((opt) => {
+          const selected = state.studentSelectedMc === opt;
+          return `
+            <button type="button" onclick="selectStudentMcOption('${escapeHtml(opt).replace(/'/g, "\\'")}')" class="w-full text-left p-3.5 rounded-xl border text-sm transition flex items-center gap-3 ${selected ? 'border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold' : 'border-slate-300 hover:bg-slate-50 text-slate-700'}">
+              <span class="w-4 h-4 rounded-full border flex items-center justify-center ${selected ? 'border-indigo-600' : 'border-slate-400'}">
+                ${selected ? '<span class="w-2 h-2 rounded-full bg-indigo-600"></span>' : ''}
+              </span>
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `;
+        }).join('');
+      } else {
+        openWrap.classList.remove('hidden');
+        mcWrap.classList.add('hidden');
+      }
+    }
+
+    window.selectStudentMcOption = function(opt) {
+      state.studentSelectedMc = opt;
+      renderStudentView();
+    };
+
+    window.submitStudentAnswer = async function() {
+      const task = getActiveTask();
+      const rawNameInput = document.getElementById('student-name').value.trim();
+      const answer = task.type === 'mc' ? state.studentSelectedMc : document.getElementById('student-answer').value.trim();
+      const errBox = document.getElementById('student-error');
+
+      if (!rawNameInput || !answer) {
+        errBox.textContent = 'Bitte gib deinen Vornamen aus der Klassenliste und eine Antwort ein.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      errBox.classList.add('hidden');
+
+      let canonicalName = rawNameInput;
+      if (state.strictWhitelist && state.whitelist.length > 0) {
+        const matched = state.whitelist.find(w => w.toLowerCase() === rawNameInput.toLowerCase());
+        if (!matched) {
+          const sameFirstNames = state.whitelist.filter(w => w.toLowerCase().startsWith(rawNameInput.toLowerCase() + ' '));
+          const reasonText = sameFirstNames.length > 0
+            ? `Der Vorname „${escapeHtml(rawNameInput)}“ kommt mehrfach vor. Bitte wähle exakt: <strong>${sameFirstNames.map(escapeHtml).join('</strong> oder <strong>')}</strong>.`
+            : `Der Name <strong>„${escapeHtml(rawNameInput)}“</strong> steht nicht auf der Klassenliste. Blödsinnsnamen führen zum sofortigen Ausschluss.`;
+
+          await logSecurityEvent({
+            deviceId: state.deviceId,
+            attemptedName: rawNameInput,
+            type: 'invalid_name',
+            reason: sameFirstNames.length > 0 ? `Mehrdeutiger Vorname (${sameFirstNames.join(' / ')})` : 'Unbekannter / Blödsinnsname (Sofort-Kick)',
+            resolvedStudent: state.verifiedStudentName || null
+          });
+
+          const deviceStrikes = getDeviceStrikes(state.deviceId);
+          showKickScreen('Sofort-Kick: Ungültiger Name', reasonText, deviceStrikes);
+          return;
+        }
+        canonicalName = matched;
+      }
+
+      const existingByOtherDevice = getActiveResponses().find(
+        r => r.studentName.toLowerCase() === canonicalName.toLowerCase() && r.deviceId && r.deviceId !== state.deviceId
+      );
+      if (existingByOtherDevice) {
+        await logSecurityEvent({
+          deviceId: state.deviceId,
+          attemptedName: canonicalName,
+          type: 'duplicate_login',
+          reason: `Identitäts-Konflikt: Name bereits von Gerät #${existingByOtherDevice.deviceId} belegt`,
+          resolvedStudent: null
+        });
+        showKickScreen(
+          'Name bereits vergeben',
+          `Der Name <strong>${escapeHtml(canonicalName)}</strong> ist bereits von einem anderen Gerät eingeloggt. Bitte melde dich mit deinem eigenen Namen an.`,
+          getDeviceStrikes(state.deviceId)
+        );
+        return;
+      }
+
+      state.verifiedStudentName = canonicalName;
+      let linkedPreviousLogs = false;
+      state.securityLogs.forEach(log => {
+        if (log.deviceId === state.deviceId && !log.resolvedStudent) {
+          log.resolvedStudent = canonicalName;
+          linkedPreviousLogs = true;
+        }
+      });
+      if (linkedPreviousLogs) {
+        await pushRoomStateToCloud();
+      }
+
+      if (isNonsenseContent(answer)) {
+        await logSecurityEvent({
+          deviceId: state.deviceId,
+          attemptedName: canonicalName,
+          type: 'nonsense_answer',
+          reason: `Unbrauchbare / Blödsinns-Antwort eingegeben („${answer.slice(0, 35)}“)`,
+          resolvedStudent: canonicalName
+        });
+      }
+
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+      const existing = state.responses.find(r => r.taskId === task.id && r.studentName.toLowerCase() === canonicalName.toLowerCase());
+      const respObj = existing
+        ? { ...existing, answer, deviceId: state.deviceId, timestamp: timeStr }
+        : { id: `resp-${task.id}-${canonicalName.toLowerCase().replace(/[^a-z0-9]/g, '')}`, taskId: task.id, studentName: canonicalName, deviceId: state.deviceId, answer, manualGrade: null, timestamp: timeStr };
+
+      if (existing) Object.assign(existing, respObj);
+      else state.responses.push(respObj);
+
+      await pushSingleResponseToCloud(respObj);
+      renderAll();
+
+      const fbBox = document.getElementById('student-feedback-box');
+      if (!task.selfTestEnabled) {
+        fbBox.className = 'rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 fade-in';
+        document.getElementById('feedback-status-title').innerHTML = `<span class="text-slate-800">✓ Antwort gespeichert (${escapeHtml(canonicalName)})</span>`;
+        document.getElementById('feedback-grade-pill').textContent = 'Gesendet';
+        document.getElementById('feedback-grade-pill').className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700';
+        document.getElementById('feedback-status-desc').textContent = 'Deine Antwort wurde an die Lehrkraft übermittelt.';
+        document.getElementById('feedback-sample-solution').textContent = 'Wird nach der Sammelphase gemeinsam besprochen.';
+        document.getElementById('feedback-keyword-badges').innerHTML = '';
+        fbBox.classList.remove('hidden');
+        return;
+      }
+
+      const gradeObj = evaluateAnswer5Stages(respObj, task);
+      const lowerAns = answer.toLowerCase();
+      const matched = (task.keywords || []).filter(kw => lowerAns.includes(kw.toLowerCase()));
+
+      let boxStyle = 'border-emerald-200 bg-emerald-50 text-emerald-900';
+      if (gradeObj.id === 'sinn_verstanden' || gradeObj.id === 'aehnlich') boxStyle = 'border-amber-200 bg-amber-50 text-amber-900';
+      if (gradeObj.id === 'formulierung_richtig_falsch' || gradeObj.id === 'kein_sinn') boxStyle = 'border-rose-200 bg-rose-50 text-rose-900';
+
+      fbBox.className = `rounded-xl border p-4 space-y-3 fade-in ${boxStyle}`;
+      document.getElementById('feedback-status-title').textContent = `Selbsttest-Auswertung (${canonicalName})`;
+      document.getElementById('feedback-grade-pill').textContent = gradeObj.short;
+      document.getElementById('feedback-grade-pill').className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${gradeObj.badgeClass}`;
+      document.getElementById('feedback-status-desc').textContent = `${gradeObj.label}: ${gradeObj.desc}`;
+
+      document.getElementById('feedback-sample-solution').textContent = task.sampleSolution;
+      document.getElementById('feedback-keyword-badges').innerHTML = (task.keywords || []).map(kw => {
+        const hit = matched.includes(kw);
+        return `<span class="px-2 py-0.5 rounded text-[11px] font-medium ${hit ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-500 border border-slate-200'}">${hit ? '✓' : '○'} ${escapeHtml(kw)}</span>`;
+      }).join('');
+
+      fbBox.classList.remove('hidden');
+    };
+
+    window.resetStudentForm = function() {
+      document.getElementById('student-feedback-box').classList.add('hidden');
+      document.getElementById('student-answer').focus();
+    };
+
+    // ==================== DEMO & EXPORT AKTIONEN ====================
+    window.simulateStudentResponse = async function() {
+      const task = getActiveTask();
+      const activeNames = new Set(getActiveResponses().map(r => r.studentName.toLowerCase()));
+      const availableNames = state.whitelist.filter(n => !activeNames.has(n.toLowerCase()));
+      const chosenName = availableNames.length > 0 ? availableNames[0] : `Gast-${Math.floor(10 + Math.random() * 89)}`;
+
+      let sampleText = '';
+      if (task.type === 'mc' && task.options.length > 0) {
+        sampleText = task.options[Math.floor(Math.random() * task.options.length)];
+      } else {
+        const pool = [
+          `Bei ${task.title} wirkt der Konzentrationsunterschied, sodass Wasser durch die Zellmembran strömt und den Druck erhöht.`,
+          `Der Vorgang hängt mit ${(task.keywords || ['dem Stofftransport'])[0]} zusammen und führt zum Ausgleich.`,
+          `Weil innen mehr Teilchen sind, zieht es das Wasser rein bis die Hülle platzt.`
+        ];
+        sampleText = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      const now = new Date();
+      const respObj = {
+        id: 'sim-' + Date.now(),
+        taskId: task.id,
+        studentName: chosenName,
+        deviceId: 'SIM-' + Math.floor(10 + Math.random() * 89),
+        answer: sampleText,
+        manualGrade: null,
+        timestamp: now.toTimeString().slice(0, 5)
+      };
+      state.responses.push(respObj);
+      await pushSingleResponseToCloud(respObj);
+      renderAll();
+    };
+
+    window.clearResponsesForCurrentTask = async function() {
+      const task = getActiveTask();
+      const toDelete = getActiveResponses();
+      state.responses = state.responses.filter(r => r.taskId !== task.id);
+      if (db && state.isCloudConnected) {
+        for (const r of toDelete) {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `kp_resp_${state.roomCode}`, r.id));
+        }
+      }
+      renderAll();
+    };
+
+    window.exportCSV = function() {
+      const task = getActiveTask();
+      const responses = getActiveResponses();
+      const header = ['Aufgabe', 'Schueler', 'Ampel_Status', 'Bloedisnns_Zaehler', 'Geraete_ID', 'Uhrzeit', 'Antwort', 'Bewertung_Stufe'];
+      const rows = responses.map(r => {
+        const strikes = getStudentStrikes(r.studentName);
+        const ampel = getTrafficLightInfo(strikes);
+        const gradeObj = evaluateAnswer5Stages(r, task);
+        return [
+          `"${(task.title || '').replace(/"/g, '""')}"`,
+          `"${r.studentName}"`,
+          `"${ampel.label}"`,
+          strikes,
+          `"${r.deviceId || ''}"`,
+          `"${r.timestamp}"`,
+          `"${r.answer.replace(/"/g, '""')}"`,
+          `"${gradeObj.label}"`
+        ];
+      });
+      const csvContent = '\uFEFF' + [header.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KlassenPuls_${state.roomCode}_Bewertung.csv`;
+      a.click();
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderAll() {
+      renderTeacherView();
+      renderBeamerView();
+      renderWhitelistView();
+      renderStudentView();
+      renderQRCode();
+    }
+
+    // Initialisierung
+    window.switchView(state.currentView);
+    initCloudSync();
+  </script>
+</body>
+</html>
